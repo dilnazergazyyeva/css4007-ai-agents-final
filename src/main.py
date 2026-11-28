@@ -1,33 +1,26 @@
-"""First prototype: ask the LLM for a study plan from one student's deadlines.
+"""Deadline planner, week 12 version.
 
 Run:  python -m src.main S001
 Test without the API:  python -m src.main S001 --dry-run
 """
 import sys
+from datetime import date
 
 from src.data_loader import DataError, get_student_courses, load_data, sort_deadlines
-
-SYSTEM_PROMPT = (
-    "You are a study planner for a university student. "
-    "Use only the deadlines given in the message. Do not invent dates or courses. "
-    "If a course has no deadlines, say so. Keep the answer short and practical."
-)
+from src.planner import PlanError, build_prompt, find_busy_days, make_plan
 
 
-def build_prompt(student_id, courses, deadlines):
-    lines = [f"Student: {student_id}", "", "Courses (credits):"]
-    for c in courses:
-        lines.append(f"- {c['title']} ({c['credits']} credits)")
-    lines.append("")
-    lines.append("Deadlines, earliest first:")
-    if deadlines:
-        for d in deadlines:
-            lines.append(f"- {d['date']}: {d['title']} [{d['course']}]")
-    else:
-        lines.append("- none")
-    lines.append("")
-    lines.append("Make a short study plan: what to work on first, and which days look busy.")
-    return "\n".join(lines)
+def show_plan(student_id, plan, deadlines):
+    print(f"Study plan for {student_id}")
+    print(f"Summary: {plan['summary']}")
+    busy = find_busy_days(deadlines)
+    if busy:
+        print("Busy days (from the data):")
+        for day, titles in busy.items():
+            print(f"  {day}: {', '.join(titles)}")
+    print("Sessions:")
+    for s in sorted(plan["plan"], key=lambda x: x["date"]):
+        print(f"  {s['date']}  {s['course']}  {s['hours']}h  {s['task']}")
 
 
 def main(argv):
@@ -40,16 +33,25 @@ def main(argv):
         data = load_data()
         courses = get_student_courses(data, student_id)
         deadlines = sort_deadlines(courses)
-        prompt = build_prompt(student_id, courses, deadlines)
+        if not deadlines:
+            print(f"{student_id} has no deadlines, so there is nothing to plan.")
+            return 0
         if dry_run:
-            print(prompt)
+            print(build_prompt(student_id, courses, deadlines, date.today()))
             return 0
         from src.llm_client import LLMError, ask_llm
         try:
-            print(ask_llm(prompt, system=SYSTEM_PROMPT))
+            plan = make_plan(student_id, courses, deadlines,
+                             ask=lambda prompt, system: ask_llm(prompt, system=system))
         except LLMError as e:
             print(f"Error: {e}")
             return 1
+        except PlanError as e:
+            print(f"Error: {e}")
+            for p in e.problems:
+                print(f"  - {p}")
+            return 1
+        show_plan(student_id, plan, deadlines)
     except DataError as e:
         print(f"Error: {e}")
         return 1
