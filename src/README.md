@@ -1,6 +1,6 @@
 # Deadline Planner Agent (prototype)
 
-A study planner for university students. Week 11 version: it reads one student's courses and deadlines from a mock data file, sorts the deadlines in code, and asks an LLM to write a short study plan.
+A study planner for university students. It reads one student's courses and deadlines from a mock data file, asks an LLM for a study plan as JSON, and checks the answer with code before showing it.
 
 There are no tools or agent loop yet. Those come in weeks 13 and 14.
 
@@ -27,9 +27,29 @@ python -m src.main S001
 python -m src.main S001 --dry-run
 ```
 
-`--dry-run` prints the prompt and does not call the API. It is useful for checking the prompt and for working without a key.
+`--dry-run` prints the prompt and does not call the API.
 
-Students in the mock data: S001, S002, S003. S003 has one course with no deadlines on purpose.
+Students in the mock data: S001, S002, S003. S003 has a course with no deadlines on purpose, so the program says there is nothing to plan and does not call the model.
+
+## How it works
+
+1. The data code loads the student's courses and sorts the deadlines.
+2. The prompt gives the model today's date, the courses and the deadlines, and asks for JSON only.
+3. The answer is parsed and checked (see below).
+4. If the answer is wrong, the model gets the list of problems and one more try.
+5. If it is still wrong, the program stops with an error and shows the problems. It never prints an unchecked plan.
+6. Busy days (two or more deadlines on one day) are found by code, not by the model.
+
+## What is checked
+
+- Student id format and that the student exists.
+- The answer is valid JSON with a summary and a non-empty plan.
+- Every session has date, course, task and hours.
+- The date is real, not in the past, and not after the last deadline of that course.
+- The course exists and has deadlines.
+- Hours are a number from 0 to 8, and not more than 8 hours in one day.
+- Every course that has a deadline appears in the plan.
+- No more than 20 sessions.
 
 ## Tests
 
@@ -37,15 +57,19 @@ Students in the mock data: S001, S002, S003. S003 has one course with no deadlin
 python -m unittest discover -s tests
 ```
 
+The planner tests use a fake model, so they do not need a key or internet.
+
 ## Files
 
-- `src/main.py`: entry point, builds the prompt.
-- `src/llm_client.py`: the only place that calls the API. Retries temporary errors (connection, rate limit) up to MAX_RETRIES times and stops on other errors.
+- `src/main.py`: entry point and output.
+- `src/planner.py`: prompt, JSON parsing, validation, repair attempt.
+- `src/llm_client.py`: the only place that calls the API. Retries temporary errors (connection, rate limit) and stops on other errors.
 - `src/data_loader.py`: reads the mock data, checks the student id, sorts deadlines.
 - `src/data/mock_data.json`: students, courses, deadlines.
-- `tests/test_data_loader.py`: tests for the data code.
+- `tests/`: unit tests.
 
 ## Decisions
 
-- Dates are sorted by normal code, not by the LLM, because code does not make mistakes with dates.
-- The system prompt tells the model to use only the given deadlines. In later weeks this will also be enforced in code.
+- Dates and busy days are handled by normal code, because code does not make mistakes with dates.
+- The model is not trusted: its JSON is validated against the real data.
+- The model gets only one repair attempt, so a bad answer cannot cause an endless loop.
