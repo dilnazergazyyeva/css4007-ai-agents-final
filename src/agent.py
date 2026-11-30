@@ -3,6 +3,7 @@
 Run:  python -m src.agent "Plan my deadlines for student S001 and save it to my calendar"
 """
 import json
+import os
 import re
 import sys
 from datetime import date
@@ -130,8 +131,17 @@ def main(argv):
         print('Usage: python -m src.agent "Plan my deadlines for student S001 and save it to my calendar"')
         return 2
     from src.llm_client import chat
+    # The mock deadlines are fixed dates. For a demo on another day, set PLANNER_TODAY=2026-11-22
+    today = None
+    if os.getenv("PLANNER_TODAY"):
+        try:
+            today = date.fromisoformat(os.getenv("PLANNER_TODAY"))
+        except ValueError:
+            print("PLANNER_TODAY must look like 2026-11-22.")
+            return 2
+        print(f"(using {today} as today)")
     try:
-        state = run_agent(" ".join(argv[1:]), chat, load_data(), ask_human)
+        state = run_agent(" ".join(argv[1:]), chat, load_data(), ask_human, today=today)
     except Exception as e:
         print(f"Error: {e}")
         return 1
