@@ -8,7 +8,7 @@ import os
 import re
 from datetime import datetime, timezone
 
-from src.planner import PlanError, make_plan
+from src.planner import PlanError, make_plan, upcoming
 
 STUDENT_ID = r"S\d{3}"
 COURSE_ID = r"C\d{3}"
@@ -94,8 +94,9 @@ def make_study_plan(args, ctx):
         ({"date": d["date"], "title": d["title"], "course": c["title"], "credits": c["credits"]}
          for c in courses for d in c["deadlines"]),
         key=lambda x: x["date"])
+    deadlines = upcoming(deadlines, ctx.today)
     if not deadlines:
-        return fail("nothing_to_plan", "The student has no deadlines, so there is nothing to plan.")
+        return fail("nothing_to_plan", "The student has no upcoming deadlines, so there is nothing to plan.")
     try:
         plan = make_plan(state["student_id"], courses, deadlines, ctx.ask, today=ctx.today)
     except PlanError as e:

@@ -31,6 +31,11 @@ class PlanError(Exception):
         self.problems = problems or []
 
 
+def upcoming(deadlines, today):
+    """Keeps only deadlines that are today or later. A passed deadline cannot be planned for."""
+    return [d for d in deadlines if d["date"] >= today.isoformat()]
+
+
 def find_busy_days(deadlines):
     """Days with two or more deadlines. Plain code, the model is not needed for this."""
     by_day = {}
@@ -41,8 +46,10 @@ def find_busy_days(deadlines):
 
 def build_prompt(student_id, courses, deadlines, today):
     lines = [f"Today: {today.isoformat()}", f"Student: {student_id}", "", "Courses (credits):"]
+    active = {d["course"] for d in deadlines}
     for c in courses:
-        lines.append(f"- {c['title']} ({c['credits']} credits)")
+        if c["title"] in active:
+            lines.append(f"- {c['title']} ({c['credits']} credits)")
     lines += ["", "Deadlines, earliest first:"]
     for d in deadlines:
         lines.append(f"- {d['date']}: {d['title']} [{d['course']}]")
@@ -73,10 +80,11 @@ def validate_plan(plan, courses, today):
     if len(sessions) > MAX_SESSIONS:
         problems.append(f"Too many sessions (more than {MAX_SESSIONS}).")
 
-    last_deadline = {}
+    last_deadline = {}   # only courses that still have an upcoming deadline
     for c in courses:
-        if c["deadlines"]:
-            last_deadline[c["title"]] = max(d["date"] for d in c["deadlines"])
+        dates = [d["date"] for d in c["deadlines"] if d["date"] >= today.isoformat()]
+        if dates:
+            last_deadline[c["title"]] = max(dates)
 
     hours_per_day = {}
     covered = set()
@@ -121,6 +129,9 @@ def make_plan(student_id, courses, deadlines, ask, today=None):
     can use a fake model.
     """
     today = today or date.today()
+    deadlines = upcoming(deadlines, today)
+    if not deadlines:
+        raise PlanError("There are no upcoming deadlines to plan.")
     prompt = build_prompt(student_id, courses, deadlines, today)
     problems = []
     for attempt in range(MAX_REPAIRS + 1):

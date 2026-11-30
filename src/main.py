@@ -7,7 +7,7 @@ import sys
 from datetime import date
 
 from src.data_loader import DataError, get_student_courses, load_data, sort_deadlines
-from src.planner import PlanError, build_prompt, find_busy_days, make_plan
+from src.planner import PlanError, build_prompt, find_busy_days, make_plan, upcoming
 
 
 def show_plan(student_id, plan, deadlines):
@@ -32,9 +32,9 @@ def main(argv):
     try:
         data = load_data()
         courses = get_student_courses(data, student_id)
-        deadlines = sort_deadlines(courses)
+        deadlines = upcoming(sort_deadlines(courses), date.today())
         if not deadlines:
-            print(f"{student_id} has no deadlines, so there is nothing to plan.")
+            print(f"{student_id} has no upcoming deadlines, so there is nothing to plan.")
             return 0
         if dry_run:
             print(build_prompt(student_id, courses, deadlines, date.today()))
