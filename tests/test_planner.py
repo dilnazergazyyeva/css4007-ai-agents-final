@@ -3,7 +3,7 @@ import unittest
 from datetime import date
 
 from src.data_loader import get_student_courses, load_data, sort_deadlines
-from src.planner import PlanError, find_busy_days, make_plan, parse_json, validate_plan
+from src.planner import PlanError, build_prompt, find_busy_days, make_plan, parse_json, upcoming, validate_plan
 
 TODAY = date(2026, 11, 22)
 
@@ -100,6 +100,50 @@ class PlannerTests(unittest.TestCase):
             make_plan("S001", self.courses, self.deadlines, model, today=TODAY)
         self.assertEqual(model.calls, 2)
         self.assertTrue(ctx.exception.problems)
+
+
+class PassedDeadlineTests(unittest.TestCase):
+    """The Databases deadline (27 Nov) is already in the past on 30 Nov."""
+
+    def setUp(self):
+        data = load_data()
+        self.courses = get_student_courses(data, "S001")
+        self.deadlines = sort_deadlines(self.courses)
+        self.today = date(2026, 11, 30)
+
+    def plan_without_databases(self):
+        return {"summary": "Focus on the two remaining courses.", "plan": [
+            {"date": "2026-12-01", "course": "Artificial Intelligence", "task": "Pick a paper", "hours": 2},
+            {"date": "2026-12-02", "course": "Multivariate Statistics", "task": "Lab 10", "hours": 3}]}
+
+    def test_upcoming_drops_passed_deadlines(self):
+        titles = [d["title"] for d in upcoming(self.deadlines, self.today)]
+        self.assertNotIn("SQL assignment", titles)
+        self.assertEqual(len(titles), 4)
+
+    def test_course_with_only_passed_deadlines_is_not_required(self):
+        self.assertEqual(validate_plan(self.plan_without_databases(), self.courses, self.today), [])
+
+    def test_session_for_a_passed_course_is_rejected(self):
+        p = self.plan_without_databases()
+        p["plan"].append({"date": "2026-12-03", "course": "Databases", "task": "SQL", "hours": 1})
+        problems = validate_plan(p, self.courses, self.today)
+        self.assertTrue(any("Databases" in x for x in problems))
+
+    def test_prompt_leaves_out_the_passed_course(self):
+        prompt = build_prompt("S001", self.courses, upcoming(self.deadlines, self.today), self.today)
+        self.assertNotIn("Databases", prompt)
+
+    def test_make_plan_works_after_a_deadline_passed(self):
+        model = FakeModel(json.dumps(self.plan_without_databases()))
+        plan = make_plan("S001", self.courses, self.deadlines, model, today=self.today)
+        self.assertEqual(len(plan["plan"]), 2)
+
+    def test_no_upcoming_deadlines_means_no_model_call(self):
+        model = FakeModel("never used")
+        with self.assertRaises(PlanError):
+            make_plan("S001", self.courses, self.deadlines, model, today=date(2027, 1, 1))
+        self.assertEqual(model.calls, 0)
 
 
 if __name__ == "__main__":

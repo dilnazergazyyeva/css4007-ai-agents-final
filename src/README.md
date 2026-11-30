@@ -1,8 +1,8 @@
-# Deadline Planner Agent (prototype)
+# Deadline Planner Agent
 
-A study planner for university students. It reads one student's courses and deadlines from a mock data file, asks an LLM for a study plan as JSON, and checks the answer with code before showing it.
+A study planner for university students. The LLM chooses tools to collect a student's courses and deadlines, builds a checked study plan, and can save it as a calendar file after the human approves.
 
-There are no tools or agent loop yet. Those come in weeks 13 and 14.
+All data is mock data in `src/data/mock_data.json`.
 
 ## Setup
 
@@ -12,7 +12,7 @@ There are no tools or agent loop yet. Those come in weeks 13 and 14.
    .venv\Scripts\activate
    pip install -r requirements.txt
    ```
-2. Copy `_env.example` to `.env` and fill in the values:
+2. Copy `.env.example` to `.env` and fill in the values:
    ```
    LLM_API_KEY=your key
    LLM_MODEL=model name
@@ -22,34 +22,48 @@ There are no tools or agent loop yet. Those come in weeks 13 and 14.
 
 ## Run
 
+The agent (the LLM chooses the tools):
+```
+python -m src.agent "Plan my deadlines for student S001 and save it to my calendar"
+python -m src.agent "Plan my deadlines for student S001"
+python -m src.agent "What is the capital of France?"
+```
+The first request asks you for approval before the file is written. The saved file goes to the `output/` folder. The last request needs no tools, and the agent just answers.
+
+The week 12 pipeline (fixed steps, no tool choice):
 ```
 python -m src.main S001
 python -m src.main S001 --dry-run
 ```
 
-`--dry-run` prints the prompt and does not call the API.
+Students in the mock data: S001, S002, S003. S003 has a course with no deadlines on purpose.
 
-Students in the mock data: S001, S002, S003. S003 has a course with no deadlines on purpose, so the program says there is nothing to plan and does not call the model.
+The mock deadlines are fixed dates. Deadlines that are already over are left out of the plan, because nobody can study for them any more. To run a demo as if it were another day, set the date first (PowerShell):
+```
+$env:PLANNER_TODAY = "2026-11-22"
+python -m src.agent "Plan my deadlines for student S001"
+```
 
-## How it works
+## How the agent works
 
-1. The data code loads the student's courses and sorts the deadlines.
-2. The prompt gives the model today's date, the courses and the deadlines, and asks for JSON only.
-3. The answer is parsed and checked (see below).
-4. If the answer is wrong, the model gets the list of problems and one more try.
-5. If it is still wrong, the program stops with an error and shows the problems. It never prints an unchecked plan.
-6. Busy days (two or more deadlines on one day) are found by code, not by the model.
+1. The student id is taken from the user's request by code. If there is none, no tools are used.
+2. The model gets the tool list and decides what to call. Several calls in one step are allowed.
+3. Before a tool runs, its arguments are validated and the permission rules are checked in code.
+4. The result goes back to the model, and the execution state is updated.
+5. The loop stops when the model gives a final answer, or when a limit is reached (`MAX_STEPS`, `MAX_TOOL_CALLS` in `src/agent.py`).
+6. At the end the status is completed, partial or failed. A saved file counts only if it exists on disk.
 
-## What is checked
+Every tool call is printed as one line (step, tool, arguments, result) and kept in `state["trace"]`.
 
-- Student id format and that the student exists.
-- The answer is valid JSON with a summary and a non-empty plan.
-- Every session has date, course, task and hours.
-- The date is real, not in the past, and not after the last deadline of that course.
-- The course exists and has deadlines.
-- Hours are a number from 0 to 8, and not more than 8 hours in one day.
-- Every course that has a deadline appears in the plan.
-- No more than 20 sessions.
+## Tools and permissions
+
+- `get_student_courses`: read only. Allowed only for the student named in the user's request.
+- `get_course_deadlines`: read only. Allowed only for courses of that student, after their courses were loaded.
+- `get_course_info`: read only. Same rule.
+- `make_study_plan`: builds the plan from the collected data. Refuses if any course is missing deadlines or info. Deadlines in the past are ignored. The plan goes through the same checks as in week 12.
+- `save_plan_to_calendar`: the only tool that writes. It runs only if the user asked to save, a plan exists, and the human approves. It writes only inside `output/`, only a `.ics` file with a simple name. The file content is always the validated plan from the state, never text written by the model.
+
+Unknown tools, extra or missing arguments, wrong formats and unknown ids are rejected before anything runs. A tool that crashes returns an error to the model and does not stop the program.
 
 ## Tests
 
@@ -57,19 +71,20 @@ Students in the mock data: S001, S002, S003. S003 has a course with no deadlines
 python -m unittest discover -s tests
 ```
 
-The planner tests use a fake model, so they do not need a key or internet.
+The tests use a fake model, so they do not need a key or internet.
 
 ## Files
 
-- `src/main.py`: entry point and output.
-- `src/planner.py`: prompt, JSON parsing, validation, repair attempt.
-- `src/llm_client.py`: the only place that calls the API. Retries temporary errors (connection, rate limit) and stops on other errors.
-- `src/data_loader.py`: reads the mock data, checks the student id, sorts deadlines.
-- `src/data/mock_data.json`: students, courses, deadlines.
+- `src/agent.py`: agent loop, state, limits, final status.
+- `src/tools.py`: tools, permission rules, argument validation.
+- `src/planner.py`: prompt, JSON parsing and validation of the plan.
+- `src/llm_client.py`: the only place that calls the API. Retries temporary errors and stops on other errors.
+- `src/data_loader.py`: reads the mock data.
+- `src/main.py`: the week 12 pipeline.
 - `tests/`: unit tests.
 
 ## Decisions
 
+- Rules are enforced in code, not in the prompt. The model can ask for anything, but a tool only runs if the rules allow it.
+- The model cannot write to a file by itself. It can only ask to save the plan that already passed the checks.
 - Dates and busy days are handled by normal code, because code does not make mistakes with dates.
-- The model is not trusted: its JSON is validated against the real data.
-- The model gets only one repair attempt, so a bad answer cannot cause an endless loop.
