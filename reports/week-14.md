@@ -10,9 +10,9 @@
 
 ## Important Commits
 
-- Commit hash: TODO (run `git log --oneline -1` and paste the hash)
-- Description: TODO (the commit message)
-- Link: TODO (https://github.com/dilnazergazyyeva/css4007-ai-agents-final/commit/HASH)
+- Commit hash: e8abfce
+- Description: Add research paper selection
+- Link: https://github.com/dilnazergazyyeva/css4007-ai-agents-final/commit/e8abfce
 
 ## Current Functionality
 
