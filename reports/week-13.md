@@ -24,8 +24,7 @@
 
 ## Problems Encountered
 
-1. My .env had a placeholder text with Russian letters in the API key line, so the first run failed with an ascii encoding error.
-2. The first real run of the agent failed with plan_invalid. A deadline in the test data was already in the past, and my plan check required a study session before it.
+1. My .env had a sample text with Russian letters in the API key line, so the first run failed with an ascii encoding error.
 
 ## Solutions
 
