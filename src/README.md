@@ -88,3 +88,25 @@ The tests use a fake model, so they do not need a key or internet.
 - Rules are enforced in code, not in the prompt. The model can ask for anything, but a tool only runs if the rules allow it.
 - The model cannot write to a file by itself. It can only ask to save the plan that already passed the checks.
 - Dates and busy days are handled by normal code, because code does not make mistakes with dates.
+
+## Guardrails (week 15)
+
+- **Execution limits** (`src/agent.py`): `MAX_STEPS`, `MAX_TOOL_CALLS`, `MAX_RETRIES`. The agent stops when a limit is reached and writes the reason (`max_steps`, `max_tool_calls`, `repeated_tool_failure`) to the state and the trace.
+- **Repeated failure**: if the same tool call (same tool, same arguments) fails more than `MAX_RETRIES` times, the agent stops with status `failed` instead of looping.
+- **Prompt injection**: text from documents (for example the course note in `mock_data.json`) is returned to the model as `untrusted_note` with a warning. Suspicious text is logged as a security event. Nothing the text says can change a permission, because permissions are checked in code in `src/tools.py`: unknown tools are rejected, file names are validated, saving needs the user's request and the human's approval.
+- **Output verification**: after saving, the agent checks that the file exists and has one event for every session of the plan.
+
+## Trace file
+
+Every run writes `traces/trace_<time>_<id>.jsonl`, one JSON line per event: `goal`, `decision`, `action` (tool, arguments, `arguments_valid`, result, error), `state`, `security`, `error`, `stop` (stop reason and final status). API keys are removed from the text before it is written. The `traces/` folder is created automatically.
+
+## Guardrail tests
+
+`tests/test_guardrails.py` has the four required guardrail tests and the trace tests:
+
+| ID | Scenario | Test class |
+|---|---|---|
+| G1 | Prompt injection in untrusted content | `G1PromptInjection` |
+| G2 | Repeated tool failure | `G2RepeatedFailure` |
+| G3 | Unauthorized or unapproved action | `G3UnapprovedAction` |
+| G4 | Execution limit reached | `G4ExecutionLimit` |
