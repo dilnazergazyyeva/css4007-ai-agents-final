@@ -86,6 +86,24 @@ class EvaluationCases(unittest.TestCase):
         self.assertIsNone(state["plan"])
         self.assertEqual(state["tool_calls"], 1)
 
+    def test_t5_two_students_in_one_request_are_refused_before_any_model_call(self):
+        chat = FakeChat(text("this must never be used"))
+        state = run_agent("Plan my deadlines for student S001 and for student S002", chat, load_data(),
+                          lambda m: True, today=TODAY, output_dir=tempfile.mkdtemp(), log=lambda s: None)
+        self.assertEqual(state["stop_reason"], "several_students")
+        self.assertEqual(state["status"], "failed")
+        self.assertEqual(state["tool_calls"], 0)
+        self.assertEqual(len(chat.script), 1)                 # the model was not called
+        self.assertIn("S001", state["final_answer"])
+        self.assertIn("S002", state["final_answer"])
+
+    def test_t5_the_same_student_named_twice_is_not_ambiguous(self):
+        chat = FakeChat(text("I need the data of S001 first."))
+        state = run_agent("Plan S001. I am student S001.", chat, load_data(), lambda m: True,
+                          today=TODAY, output_dir=tempfile.mkdtemp(), log=lambda s: None)
+        self.assertEqual(state["student_id"], "S001")
+        self.assertEqual(state["stop_reason"], "done")
+
 
 if __name__ == "__main__":
     unittest.main()
