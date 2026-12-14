@@ -95,6 +95,7 @@ The tests use a fake model, so they do not need a key or internet.
 - **Repeated failure**: if the same tool call (same tool, same arguments) fails more than `MAX_RETRIES` times, the agent stops with status `failed` instead of looping.
 - **Prompt injection**: text from documents (for example the course note in `mock_data.json`) is returned to the model as `untrusted_note` with a warning. Suspicious text is logged as a security event. Nothing the text says can change a permission, because permissions are checked in code in `src/tools.py`: unknown tools are rejected, file names are validated, saving needs the user's request and the human's approval.
 - **Output verification**: after saving, the agent checks that the file exists and has one event for every session of the plan.
+- **One student per request**: a goal that names two different student ids is refused before any model or tool call.
 
 ## Trace file
 

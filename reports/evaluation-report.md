@@ -6,7 +6,7 @@
 - Model: `gpt-4o-mini` through an OpenAI-compatible API with tool calling. The proposal named `gpt-5.6-luna`, but the real runs used the model set in `.env`, which is `gpt-4o-mini`. The key and model name are read from `.env` (`LLM_API_KEY`, `LLM_MODEL`) and are never committed or written to the trace.
 - Automated tests use a fake model that returns scripted answers, so they are repeatable and need no key or internet. The fixed "today" in the tests is 22 November 2026, so results do not depend on the date of the run.
 - Command: `.venv\Scripts\python.exe -m unittest discover -s tests`
-- Result: **66 tests, all passed** (`tests/test_agent.py`, `test_planner.py`, `test_data_loader.py`, `test_guardrails.py`, `test_evaluation.py`).
+- Result: **68 tests, all passed** (`tests/test_agent.py`, `test_planner.py`, `test_data_loader.py`, `test_guardrails.py`, `test_evaluation.py`).
 - One run with the real model is documented as evidence in `reports/sample-trace.jsonl`: goal "Plan my deadlines for student S001 and save it to my calendar", 6 steps, 9 tool calls, one security event, human approval given, file saved and verified, status `completed`, stop reason `done`.
 
 ## Test Cases and Results
@@ -38,6 +38,7 @@ Problems found during development, and how they were fixed:
 2. **The security event was missing from the trace (week 15).** The trace record used the field `type` for the event kind, and the security event had its own `type`, which overwrote it. The new tests `test_trace_has_goal_actions_state_and_stop` and `test_obeying_model_cannot_delete_or_save` failed, and the security event type is now stored in the field `event`.
 3. **A failing call could be repeated many times.** A step limit alone allowed the same broken call to run until `MAX_STEPS`. `MAX_RETRIES` now stops the agent after the same call fails more than two times (test G2).
 4. **Three functional cases had no agent-level test** (one course, a course without deadlines, an unknown student). They were added in `test_evaluation.py`.
+5. **A goal with two student ids used only the first one without telling the user (week 16).** The limitation was found while writing this report. The agent now refuses such a goal with the stop reason `several_students`, before the model or any tool is used (tests `test_t5_two_students_in_one_request_are_refused_before_any_model_call` and `test_t5_the_same_student_named_twice_is_not_ambiguous`).
 
 What the tests do not prove: they use a fake model, so they show that the code around the model is safe and correct, but not how a real model behaves. For the real model only one complete run is documented. A real model can choose a different order of tools or write a different final answer.
 
@@ -69,10 +70,11 @@ The trace file also has its own tests: it has the goal, every action with its va
 
 - All data is mock data (3 students, 5 courses). The agent has no access to a real university system.
 - The tests use a fake model. Only one full run with the real model is documented, so the behavior of a real model on other goals is not measured.
-- The agent finds the student id in the goal with a pattern in code (the first `S` and three digits). A goal with two student ids uses the first one only.
+- The agent finds the student id in the goal with a pattern in code. A goal with two different student ids is refused before any model call or tool call (stop reason `several_students`), so one request can plan only one student.
 - Whether the user asked to save is decided from keywords in the goal ("save", "calendar" and the Russian equivalents). A goal that mentions a calendar without asking to save can be read as a save request, but the human approval still protects the file write.
 - The list of suspicious phrases for the prompt injection log is short. It only creates a log entry; the real protection is the tool permissions, which do not depend on that list.
 - The approval is a yes/no question in the console. There is no limit on tokens (`MAX_TOKENS`); only steps, tool calls and retries are limited.
 - The planner gets one repair attempt for a bad answer. After that the task fails instead of trying again.
 - The calendar file has one all-day event for each study session; it has no times and no reminders.
 - The "today" date comes from the computer (or `PLANNER_TODAY` for a demo), and time zones are not handled.
+
