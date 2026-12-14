@@ -127,12 +127,21 @@ def run_agent(goal, chat, data, approve, today=None, output_dir="output",
     trace_dir: folder for the trace file (one JSON line per event). None means no file.
     """
     today = today or date.today()
-    match = STUDENT_RE.search(goal)
-    state = new_state(goal, match.group(0) if match else None)
+    student_ids = list(dict.fromkeys(STUDENT_RE.findall(goal)))   # different ids, in the order of the goal
+    state = new_state(goal, student_ids[0] if student_ids else None)
     trace = Trace(trace_dir)
     state["trace_file"] = trace.path
     trace.write("goal", goal=goal, student_id=state["student_id"], save_requested=state["save_requested"],
                 limits={"max_steps": max_steps, "max_tool_calls": max_tool_calls, "max_retries": max_retries})
+
+    # The agent works for one student at a time. With two ids it is not clear whose data may be read,
+    # so the code refuses before the model or any tool is used.
+    if len(student_ids) > 1:
+        state.update(status="failed", stop_reason="several_students",
+                     final_answer="I can plan for one student at a time. Your request names "
+                                  + ", ".join(student_ids) + ". Please ask for one student.")
+        trace.write("stop", stop_reason="several_students", status="failed", students=", ".join(student_ids))
+        return state
 
     # A request that needs no tools: just answer
     if state["student_id"] is None:
